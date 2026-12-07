@@ -1,0 +1,3 @@
+# Luôn dùng LF: file chạy trong container Linux sẽ lỗi nếu bị đổi sang CRLF trên Windows
+* text=auto eol=lf
+*.png binary
