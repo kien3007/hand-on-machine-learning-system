@@ -1,0 +1,20 @@
+# Bí mật: chỉ commit .env.example
+.env
+
+# Dữ liệu và model (lớn, tạo lại được)
+data/
+mlruns/
+mlartifacts/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Công cụ trên máy cá nhân
+.vscode/
+.claude/
