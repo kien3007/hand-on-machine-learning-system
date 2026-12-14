@@ -1,0 +1,381 @@
+{
+  "uid": "model",
+  "title": "Model",
+  "panels": [
+    {
+      "title": "WAPE của model, ngày mới nhất",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "SELECT model_wape FROM daily_accuracy ORDER BY day DESC LIMIT 1",
+          "format": "table"
+        }
+      ],
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "title": "WAPE của baseline, ngày mới nhất",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "SELECT baseline_wape FROM daily_accuracy ORDER BY day DESC LIMIT 1",
+          "format": "table"
+        }
+      ],
+      "id": 2,
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "title": "Model tốt hơn baseline bao nhiêu",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "SELECT 1 - model_wape / baseline_wape AS improvement FROM daily_accuracy ORDER BY day DESC LIMIT 1",
+          "format": "table"
+        }
+      ],
+      "id": 3,
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "title": "Model version, ngày mới nhất",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "SELECT 'v' || model_version AS version FROM daily_accuracy ORDER BY day DESC LIMIT 1",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/"
+        }
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "title": "WAPE theo ngày: model và baseline (thấp hơn là tốt hơn)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "SELECT day AS time, model_wape, baseline_wape FROM daily_accuracy ORDER BY day",
+          "format": "time_series"
+        }
+      ],
+      "id": 5,
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "Bias theo ngày (dương: dự báo cao hơn thực tế)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "SELECT day AS time, model_bias FROM daily_accuracy ORDER BY day",
+          "format": "time_series"
+        }
+      ],
+      "id": 6,
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "WAPE theo giờ trong ngày",
+      "type": "barchart",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "SELECT to_char(p.target_hour, 'HH24') || 'h' AS hour, sum(abs(a.demand - p.predicted_demand)) / nullif(sum(a.demand), 0) AS model, sum(abs(a.demand - p.baseline_demand)) / nullif(sum(a.demand), 0) AS baseline FROM predictions p JOIN actuals a USING (zone_id, target_hour) WHERE $__timeFilter(a.target_hour) GROUP BY 1 ORDER BY 1",
+          "format": "table"
+        }
+      ],
+      "id": 7,
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 8
+      }
+    },
+    {
+      "title": "WAPE theo quận",
+      "type": "barchart",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "SELECT z.borough, sum(abs(a.demand - p.predicted_demand)) / nullif(sum(a.demand), 0) AS model, sum(abs(a.demand - p.baseline_demand)) / nullif(sum(a.demand), 0) AS baseline FROM predictions p JOIN actuals a USING (zone_id, target_hour) JOIN zones z USING (zone_id) WHERE $__timeFilter(a.target_hour) GROUP BY 1 HAVING sum(a.demand) > 0 ORDER BY 1",
+          "format": "table"
+        }
+      ],
+      "id": 8,
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "Tổng số cuốc: thực tế và dự báo",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "SELECT a.target_hour AS time, sum(a.demand) AS actual, sum(p.predicted_demand) AS predicted FROM predictions p JOIN actuals a USING (zone_id, target_hour) WHERE $__timeFilter(a.target_hour) GROUP BY 1 ORDER BY 1",
+          "format": "time_series"
+        }
+      ],
+      "id": 9,
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "title": "Model version đã tạo dự báo",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "SELECT model_version, count(*) AS rows, min(target_hour) AS from_hour, max(target_hour) AS to_hour FROM predictions GROUP BY 1 ORDER BY 3",
+          "format": "table"
+        }
+      ],
+      "id": 10,
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 24,
+        "h": 9
+      }
+    },
+    {
+      "title": "20 khu vực sai nhiều nhất trong khoảng đang xem",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "SELECT z.zone_name, z.borough, sum(a.demand) AS actual, round((sum(abs(a.demand - p.predicted_demand)) / nullif(sum(a.demand), 0))::numeric, 3) AS wape, sum(abs(a.demand - p.predicted_demand))::int AS abs_error FROM predictions p JOIN actuals a USING (zone_id, target_hour) JOIN zones z USING (zone_id) WHERE $__timeFilter(a.target_hour) GROUP BY 1, 2 ORDER BY abs_error DESC LIMIT 20",
+          "format": "table"
+        }
+      ],
+      "id": 11,
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 24,
+        "h": 9
+      }
+    }
+  ],
+  "time": {
+    "from": "2025-03-01T00:00:00Z",
+    "to": "2025-04-01T00:00:00Z"
+  },
+  "timezone": "utc",
+  "refresh": "30s",
+  "schemaVersion": 39
+}
