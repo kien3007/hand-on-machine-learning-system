@@ -1,24 +1,252 @@
 name: ride-demand
 
+# Không gắn profile: postgres, migrate, api, mlflow (phần lõi).
+# Profile: orchestration (Airflow), monitoring (Prometheus, Grafana, webhook), demo (tunnel).
+# Bật theo nhóm để đỡ tốn RAM, ví dụ: docker compose --profile monitoring up -d
+
+x-logging: &logging
+  # Giới hạn kích thước log để không đầy ổ đĩa
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-airflow: &airflow
+  image: ${AIRFLOW_IMAGE:-ride-demand-airflow:local}
+  profiles: [orchestration]
+  restart: unless-stopped
+  logging: *logging
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__PARALLELISM: "4"
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: admin:admin
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/auth/passwords.json
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-ride_demand}:${POSTGRES_PASSWORD}@postgres:5432/airflow
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_SECRET_KEY:?Thiếu AIRFLOW_SECRET_KEY trong file env}
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_SECRET_KEY}
+    AIRFLOW__API__WORKERS: "1"
+    AIRFLOW__USAGE_DATA_COLLECTION__ENABLED: "false"
+    # Biến cho code pipeline chạy bên trong task
+    DATA_DIR: /opt/data
+    POSTGRES_HOST: postgres
+    POSTGRES_DB: ${POSTGRES_DB:-ride_demand}
+    POSTGRES_USER: ${POSTGRES_USER:-ride_demand}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    MLFLOW_TRACKING_URI: http://mlflow:5000
+  volumes:
+    - ${HOST_DATA_DIR:-./data}:/opt/data
+    - airflow_logs:/opt/airflow/logs
+    - airflow_auth:/opt/airflow/auth
+
 services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-ride_demand}
       POSTGRES_USER: ${POSTGRES_USER:-ride_demand}
       # Dấu ? khiến Compose dừng và báo lỗi nếu chưa đặt mật khẩu
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Hãy tạo file .env từ .env.example}
     ports:
-      # Chỉ nghe trên máy này, không mở ra mạng ngoài
+      # Mọi cổng chỉ nghe trên 127.0.0.1, không mở ra mạng ngoài
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
 
+  # Chạy một lần rồi thoát: tạo bảng và view trước khi API khởi động
+  migrate:
+    image: ${API_IMAGE:-ride-demand-api:local}
+    command: ["python", "-m", "ride_demand.db"]
+    logging: *logging
+    environment: &app-env
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-ride_demand}
+      POSTGRES_USER: ${POSTGRES_USER:-ride_demand}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-local}
+    image: ${API_IMAGE:-ride-demand-api:local}
+    restart: unless-stopped
+    logging: *logging
+    environment: *app-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  mlflow:
+    build: ./docker/mlflow
+    image: ${MLFLOW_IMAGE:-ride-demand-mlflow:local}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      # Để trong biến môi trường, không đưa lên dòng lệnh: mật khẩu sẽ lộ trong danh sách tiến trình.
+      # Ghi rõ driver: SQLAlchemy mới hiểu "postgresql://" là psycopg 3, image này cài psycopg2
+      MLFLOW_BACKEND_STORE_URI: postgresql+psycopg2://${POSTGRES_USER:-ride_demand}:${POSTGRES_PASSWORD}@postgres:5432/mlflow
+      # Tắt trình chạy job nền (cho đánh giá GenAI): không dùng tới mà tốn hơn 2 GB RAM
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+    command:
+      - mlflow
+      - server
+      - --artifacts-destination=/mlartifacts
+      - --host=0.0.0.0
+      - --port=5000
+      - --workers=1
+      # MLflow chỉ nhận request có Host nằm trong danh sách này
+      - --allowed-hosts=mlflow:5000,localhost:5000,127.0.0.1:5000
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - mlflow_artifacts:/mlartifacts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  # --- orchestration ---
+
+  airflow-init:
+    <<: *airflow
+    build:
+      context: .
+      dockerfile: docker/airflow/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-local}
+    restart: "no"
+    environment:
+      <<: *airflow-env
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?Thiếu AIRFLOW_ADMIN_PASSWORD trong file env}
+    # Ghi mật khẩu admin (để webhook đăng nhập được) rồi cập nhật database của Airflow
+    command:
+      - bash
+      - -c
+      - |
+        python -c 'import json, os; json.dump({"admin": os.environ["AIRFLOW_ADMIN_PASSWORD"]}, open("/opt/airflow/auth/passwords.json", "w"))'
+        airflow db migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  airflow-apiserver:
+    <<: *airflow
+    command: airflow api-server
+    depends_on: &airflow-ready
+      airflow-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  airflow-scheduler:
+    <<: *airflow
+    command: airflow scheduler
+    depends_on: *airflow-ready
+
+  airflow-dag-processor:
+    <<: *airflow
+    command: airflow dag-processor
+    depends_on: *airflow-ready
+
+  # --- monitoring ---
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    profiles: [monitoring]
+    restart: unless-stopped
+    logging: *logging
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    profiles: [monitoring]
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Thiếu GRAFANA_ADMIN_PASSWORD trong file env}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      # Các biến dưới được dùng trong file provisioning
+      POSTGRES_DB: ${POSTGRES_DB:-ride_demand}
+      POSTGRES_USER: ${POSTGRES_USER:-ride_demand}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:?Thiếu WEBHOOK_SECRET trong file env}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  # Dùng chung image với API, chỉ khác lệnh chạy
+  webhook:
+    image: ${API_IMAGE:-ride-demand-api:local}
+    profiles: [monitoring]
+    restart: unless-stopped
+    logging: *logging
+    command:
+      ["uvicorn", "--factory", "ride_demand.monitoring.webhook:create_app", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      AIRFLOW_URL: http://airflow-apiserver:8080
+      AIRFLOW_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # --- demo ---
+
+  # Mở API ra internet bằng link tạm *.trycloudflare.com. Xem link: docker compose logs tunnel
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.0
+    profiles: [demo]
+    logging: *logging
+    command: tunnel --no-autoupdate --url http://api:8000
+    depends_on:
+      api:
+        condition: service_started
+
 volumes:
   postgres_data:
+  mlflow_artifacts:
+  airflow_logs:
+  airflow_auth:
+  prometheus_data:
+  grafana_data:
