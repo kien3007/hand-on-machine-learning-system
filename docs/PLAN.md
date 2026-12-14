@@ -38,6 +38,17 @@ Trọng tâm: **serving, deployment, monitoring**. Phần dữ liệu và model 
 └── pyproject.toml
 ```
 
+### Trạng thái
+
+- Giai đoạn 1 đã chạy thật trên máy bằng Docker ngày 2026-12-07, theo [verify.md](verify.md).
+- `[x]`: xong và đã kiểm tra. `[ ]`: chưa làm hoặc chưa kiểm tra được (có ghi chú).
+- Chưa kiểm tra: mọi thứ trên GitHub (CI mới, đẩy image lên GHCR), kéo image khi deploy, link
+  công khai qua Cloudflare, khôi phục file model thật từ backup.
+- Theo dõi feature được thêm ngày 2026-12-08, chạy thật trên máy và trong DAG (`airflow dags test`).
+- Cảnh báo đã thấy nổ thật: `api-down`, `model-degraded`, `feature-drift`, `pipeline-failed`. Còn
+  lại (`api-latency`, `api-errors`, `forecast-stale`) mới xác nhận là Grafana đánh giá được.
+- Bốn dashboard đã xem bằng mắt qua ảnh chụp.
+
 ### Quản lý phiên bản
 
 - Mỗi mốc một nhánh `phase/...`, mở pull request, CI xanh rồi mới gộp vào `main`.
@@ -78,127 +89,128 @@ Cột "Đề xuất" là mặc định, sửa nếu bạn muốn khác.
 
 ### M1. Dữ liệu và feature
 
-- [ ] Script tải Parquet theo tháng (đã có file thì bỏ qua)
-- [ ] Tải bảng tra cứu taxi zone
-- [ ] Notebook EDA ngắn: số dòng, giá trị thiếu, mẫu theo giờ và thứ
-- [ ] Great Expectations cho dữ liệu thô: đủ cột, đúng kiểu, thời gian nằm trong tháng, zone hợp lệ, số dòng tối thiểu
-- [ ] Thử trước trên một tháng: chỉ đọc các cột cần thiết để không tràn RAM
-- [ ] DuckDB: gộp zone × giờ, bỏ zone 264 và 265 (không xác định), điền 0 cho giờ không có cuốc
-- [ ] Tạo feature: giờ, thứ, tháng, cuối tuần, ngày lễ, zone, lag, rolling
-- [ ] Great Expectations cho bảng đã gộp: không trùng khóa, đủ lưới zone × giờ, số cuốc ≥ 0
-- [ ] Kiểm tra lỗi thì pipeline dừng (exit code khác 0)
-- [ ] Unit test feature với dữ liệu giả nhỏ, có test chống leakage
+- [x] Script tải Parquet theo tháng (đã có file thì bỏ qua)
+- [x] Tải bảng tra cứu taxi zone
+- [x] EDA ngắn: [eda.md](eda.md)
+- [x] Great Expectations cho dữ liệu thô: đủ cột, đúng kiểu, thời gian nằm trong tháng, zone hợp lệ, số dòng tối thiểu
+- [x] Thử trước trên một tháng: chỉ đọc các cột cần thiết để không tràn RAM
+- [x] DuckDB: gộp zone × giờ, bỏ zone 264 và 265 (không xác định), điền 0 cho giờ không có cuốc
+- [x] Tạo feature: giờ, thứ, tháng, cuối tuần, ngày lễ, zone, lag, rolling
+- [x] Great Expectations cho bảng đã gộp: không trùng khóa, đủ lưới zone × giờ, số cuốc ≥ 0
+- [x] Kiểm tra lỗi thì pipeline dừng (exit code khác 0)
+- [x] Unit test feature với dữ liệu giả nhỏ, có test chống leakage
 
 **Xong khi:** một lệnh sinh ra bảng feature Parquet từ file thô.
 
 ### M2. Train và registry
 
-- [ ] Chia train, validation, test **theo thời gian**, không xáo trộn
-- [ ] Tính WAPE của baseline
-- [ ] Train LightGBM, tham số để trong config, chưa cần tuning phức tạp
-- [ ] Thêm MLflow server vào Compose (metadata ở Postgres, artifact ở volume)
-- [ ] Log tham số, metric, model, khoảng dữ liệu, git SHA
-- [ ] Cổng chất lượng: thắng baseline **và** champion trên cùng tập test
-- [ ] Xử lý lần đầu chưa có champion
-- [ ] Đạt cổng thì đăng ký version mới và gắn alias `champion`
-- [ ] Unit test cho hàm WAPE và hàm cổng chất lượng
+- [x] Chia train, validation, test **theo thời gian**, không xáo trộn
+- [x] Tính WAPE của baseline
+- [x] Train LightGBM, tham số để trong config, chưa cần tuning phức tạp
+- [x] Thêm MLflow server vào Compose (metadata ở Postgres, artifact ở volume)
+- [x] Log tham số, metric, model, khoảng dữ liệu, git SHA
+- [x] Cổng chất lượng: thắng baseline **và** champion trên cùng tập test
+- [x] Xử lý lần đầu chưa có champion
+- [x] Đạt cổng thì đăng ký version mới và gắn alias `champion`
+- [x] Unit test cho hàm WAPE và hàm cổng chất lượng
 
 **Xong khi:** MLflow UI có model gắn `champion`, model kém hơn bị từ chối.
 
 ### M3. Dự báo batch và PostgreSQL
 
-- [ ] Thiết kế bảng: `predictions`, `actuals`, `pipeline_runs`
-- [ ] Job nạp model champion, dự báo 24 giờ tiếp theo cho mọi zone
-- [ ] Mỗi dòng dự báo lưu `model_version` và `created_at`
-- [ ] Job nạp số thực tế của ngày đã qua
-- [ ] Ghi kiểu upsert: chạy lại cùng `run_date` không bị trùng
-- [ ] Ghi trạng thái, thời gian chạy, số dòng vào `pipeline_runs`
+- [x] Thiết kế bảng: `predictions`, `actuals`, `pipeline_runs`
+- [x] Job nạp model champion, dự báo 24 giờ tiếp theo cho mọi zone
+- [x] Mỗi dòng dự báo lưu `model_version` và `created_at`
+- [x] Job nạp số thực tế của ngày đã qua
+- [x] Ghi kiểu upsert: chạy lại cùng `run_date` không bị trùng
+- [x] Ghi trạng thái, thời gian chạy, số dòng vào `pipeline_runs`
 
 **Xong khi:** chạy hai lần cùng một ngày, số dòng không đổi.
 
 ### M4. Serving (trọng tâm)
 
-- [ ] `GET /health` (tiến trình còn sống)
-- [ ] `GET /ready` (kết nối được database)
-- [ ] `GET /predictions?zone_id=&start=&end=`
-- [ ] `GET /zones`
-- [ ] `GET /metrics` cho Prometheus
-- [ ] Pydantic cho request và response, có ví dụ trong Swagger
-- [ ] Mã lỗi rõ ràng: 422 sai tham số, 404 không có dự báo, 503 mất database
-- [ ] Connection pool và timeout cho database
-- [ ] Log có `request_id`, thời gian xử lý, status code
-- [ ] Response kèm `model_version` và thời điểm tạo dự báo
-- [ ] Test API bằng `TestClient`, cả trường hợp lỗi
-- [ ] Dockerfile multi-stage, chạy bằng user không phải root, có HEALTHCHECK
-- [ ] Load test bằng Locust, ghi lại p50, p95, throughput vào `docs/`
+- [x] `GET /health` (tiến trình còn sống)
+- [x] `GET /ready` (kết nối được database)
+- [x] `GET /predictions?zone_id=&start=&end=`
+- [x] `GET /zones`
+- [x] `GET /metrics` cho Prometheus
+- [x] Pydantic cho request và response, có ví dụ trong Swagger
+- [x] Mã lỗi rõ ràng: 422 sai tham số, 404 không có dự báo, 503 mất database
+- [x] Connection pool và timeout cho database
+- [x] Log có `request_id`, thời gian xử lý, status code
+- [x] Response kèm `model_version` và thời điểm tạo dự báo
+- [x] Test API bằng `TestClient`, cả trường hợp lỗi
+- [x] Dockerfile multi-stage, chạy bằng user không phải root, có HEALTHCHECK
+- [x] Load test bằng Locust: [loadtest.md](loadtest.md)
 
 **Xong khi:** API chạy trong container, có số đo hiệu năng.
 
 ### M5. Điều phối bằng Airflow
 
-- [ ] Thêm Airflow vào Compose
-- [ ] DAG hằng đêm: ingest → kiểm tra thô → gộp và feature → kiểm tra → nạp số thực tế → dự báo batch
-- [ ] DAG train: train → cổng chất lượng → đăng ký
-- [ ] Retry, timeout, giới hạn một lần chạy đồng thời
-- [ ] Callback khi task lỗi
-- [ ] Backfill được nhiều ngày giả lập
-- [ ] Test DAG import không lỗi trong CI
+- [x] Thêm Airflow vào Compose
+- [x] DAG hằng đêm: ingest → kiểm tra thô → gộp và feature → kiểm tra → nạp số thực tế → dự báo batch
+- [x] DAG train: train → cổng chất lượng → đăng ký
+- [x] Retry, timeout, giới hạn một lần chạy đồng thời
+- [x] Báo khi task lỗi: bảng `pipeline_runs` và alert `pipeline-failed` thay cho callback
+- [x] Backfill được nhiều ngày giả lập
+- [ ] Test DAG import không lỗi trong CI _(đã chạy trên máy, chưa chạy trên GitHub)_
 
 **Xong khi:** backfill 14 ngày chạy trọn, cố tình làm hỏng dữ liệu thì DAG dừng đúng chỗ.
 
 ### M6. Monitoring (trọng tâm)
 
-Ba lớp cần theo dõi:
+Bốn lớp cần theo dõi:
 
 | Lớp | Đo gì | Nguồn |
 |-----|-------|-------|
 | Service | request/giây, tỉ lệ lỗi, p95 latency, up/down | Prometheus |
 | Pipeline | lần chạy cuối, trạng thái, thời gian chạy, độ mới của dự báo | PostgreSQL |
-| Model | WAPE theo ngày so với baseline, bias, WAPE theo zone, model version | PostgreSQL |
+| Model | WAPE theo ngày so với baseline, bias, WAPE theo zone, giờ, quận, model version | PostgreSQL |
+| Data và feature | drift (PSI), trung bình, tỉ lệ 0 và thiếu, khối lượng dữ liệu | PostgreSQL |
 
-- [ ] Gắn metric vào FastAPI bằng `prometheus-client`
-- [ ] Cấu hình Prometheus scrape API
-- [ ] SQL view ghép `predictions` với `actuals`
-- [ ] Grafana provisioning bằng file (datasource, dashboard, alert), không bấm tay
-- [ ] Dashboard "Service", "Pipeline", "Model"
-- [ ] Alert: API down, p95 cao, tỉ lệ lỗi cao, thiếu dự báo cho ngày chạy
-- [ ] Alert: WAPE model kém hơn baseline nhiều ngày liên tiếp
-- [ ] Webhook train lại (D8): có secret, bỏ qua nếu đang train, có thời gian chờ giữa hai lần
-- [ ] Runbook `docs/runbook.md`: mỗi alert ghi cách kiểm tra và cách xử lý
-- [ ] Kịch bản diễn tập: tắt API, bơm dữ liệu lệch, xem alert nổ và train lại
+- [x] Gắn metric vào FastAPI bằng `prometheus-client`
+- [x] Cấu hình Prometheus scrape API
+- [x] SQL view ghép `predictions` với `actuals`
+- [x] Grafana provisioning bằng file (datasource, dashboard, alert), không bấm tay
+- [x] Dashboard "Service", "Pipeline", "Model", "Data & Feature"
+- [x] Theo dõi feature sau mỗi lần dự báo: PSI so với dữ liệu train, ghi vào `feature_stats`
+- [x] Alert `feature-drift`, đã diễn tập bằng bản sao dữ liệu cố tình làm hỏng
+- [x] Alert: API down, p95 cao, tỉ lệ lỗi cao, thiếu dự báo cho ngày chạy
+- [x] Alert: WAPE model kém hơn baseline nhiều ngày liên tiếp
+- [x] Webhook train lại (D8): có secret, bỏ qua nếu đang train, có thời gian chờ giữa hai lần
+- [x] Runbook `docs/runbook.md`: mỗi alert ghi cách kiểm tra và cách xử lý
+- [x] Kịch bản diễn tập: tắt API, bơm dữ liệu lệch, xem alert nổ và train lại
 
 **Xong khi:** diễn tập được vòng "sai số tăng → alert → train lại → cổng chất lượng".
 
 ### M7. CI/CD, deploy và rollback (trọng tâm)
 
-- [ ] CI cho pull request: lint, unit test, test DAG, build image
-- [ ] Integration test trong CI: dựng Compose tối thiểu rồi gọi API
-- [ ] Merge vào `main` thì push image lên GHCR, tag bằng git SHA
-- [ ] `docker-compose.prod.yml` chỉ dùng image đã build, không build tại chỗ
-- [ ] Tách môi trường "prod" khỏi "dev" trên cùng máy: tên project Compose, volume và cổng riêng; không bật cả hai cùng lúc vì thiếu RAM
-- [ ] Cài GitHub self-hosted runner trên máy để deploy (runner trên cloud của GitHub không vào được máy bạn)
-- [ ] Chốt trước khi cài runner: repo đang public, self-hosted runner trên repo public không an toàn. Chuyển private, hoặc bỏ runner và để máy tự kéo image về
-- [ ] Job deploy chỉ chạy từ `main`, không chạy cho pull request
-- [ ] Thêm `cloudflared` vào Compose (profile `demo`), chỉ trỏ tới API
-- [ ] Airflow, MLflow, Grafana, database chỉ nghe trên `127.0.0.1`
-- [ ] Secret để trong `.env` trên máy và GitHub Secrets
-- [ ] Healthcheck, `restart: unless-stopped`, volume bền, giới hạn tài nguyên
-- [ ] `scripts/deploy.sh`: pull → migrate database → up → smoke test
-- [ ] Smoke test lỗi thì tự quay về image trước
-- [ ] `scripts/rollback.sh <sha>` cho **code**
-- [ ] Script chuyển alias `champion` về version cũ cho **model**
-- [ ] Viết rõ: rollback model xong thì phải chạy lại dự báo batch
-- [ ] Backup và thử restore PostgreSQL
+- [ ] CI cho pull request: lint, unit test, test DAG, build image _(đã viết, chưa chạy trên GitHub)_
+- [ ] Integration test trong CI: dựng Compose tối thiểu rồi gọi API _(test đã qua trên máy, chưa chạy trên GitHub)_
+- [ ] Merge vào `main` thì push image lên GHCR, tag bằng git SHA _(đã viết, chưa chạy trên GitHub)_
+- [x] Prod chạy từ image đã build: dùng chung `docker-compose.yml`, tách bằng project `ride-demand-prod` và `.env.prod` (không cần file prod riêng)
+- [x] Tách môi trường "prod" khỏi "dev" (không bật cả hai cùng lúc vì thiếu RAM)
+- [x] Chọn cách deploy: kéo image về bằng `scripts/deploy.sh`, không cài self-hosted runner vì repo public
+- [ ] Thêm `cloudflared` vào Compose (profile `demo`), chỉ trỏ tới API _(đã viết, chưa mở thử link công khai)_
+- [x] Airflow, MLflow, Grafana, database chỉ nghe trên `127.0.0.1`
+- [x] Secret để trong `.env` trên máy và GitHub Secrets
+- [x] Healthcheck, `restart: unless-stopped`, volume bền, giới hạn tài nguyên
+- [x] `scripts/deploy.sh`: pull → migrate database → up → smoke test
+- [x] Smoke test lỗi thì tự quay về image trước
+- [x] `scripts/rollback.sh <sha>` cho **code**
+- [x] Script chuyển alias `champion` về version cũ cho **model**
+- [x] Viết rõ: rollback model xong thì phải chạy lại dự báo batch
+- [x] Backup và thử restore PostgreSQL
 
 **Xong khi:** deploy một bản cố tình lỗi, hệ thống tự quay về bản trước.
 
 ### M8. Tài liệu và demo
 
-- [ ] README: bài toán, kiến trúc, cách chạy trong vài lệnh
-- [ ] `docs/decisions.md`: các quyết định ở mục 1 và lý do
-- [ ] Ảnh chụp dashboard, kết quả load test
-- [ ] Kịch bản demo 10 phút
-- [ ] Mục "Hạn chế và hướng phát triển"
+- [x] README: bài toán, kiến trúc, cách chạy trong vài lệnh
+- [x] `docs/decisions.md`: các quyết định ở mục 1 và lý do
+- [x] Ảnh chụp dashboard trong `docs/images/`, kết quả load test trong [loadtest.md](loadtest.md)
+- [x] Kịch bản demo 10 phút
+- [x] Mục "Hạn chế và hướng phát triển"
 
 ## Giai đoạn 2: Realtime
 
@@ -223,6 +235,16 @@ Chỉ bắt đầu khi giai đoạn 1 đã deploy ổn định.
 - [ ] Metric: consumer lag, độ trễ inference, tỉ lệ fallback, tuổi của feature
 - [ ] Alert và runbook cho các metric trên
 - [ ] Load test endpoint online
+
+## Mở rộng để học: Kubernetes
+
+Chỉ phần serving, chạy bằng `kind` trên máy. Hướng dẫn: [k8s/README.md](../k8s/README.md).
+
+- [x] Deployment, Service, ConfigMap, Secret cho API
+- [x] Liveness, readiness, requests/limits
+- [x] Job migrate
+- [x] Rolling update không rớt request, rollback khi bản mới lỗi
+- [ ] HPA (cần metrics-server)
 
 ## Rủi ro chính
 
