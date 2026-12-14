@@ -100,5 +100,9 @@ bash scripts/backup.sh
 
 ## 8. Trên GitHub
 
-Sau khi bạn cho phép commit và push: kiểm tra CI có đủ job `check`, `integration`, `dags`; merge
-vào `main` thì job `publish` đẩy image lên GHCR.
+Đã làm ngày 2026-12-14 (PR #2): `check`, `integration`, `dags` xanh; sau khi merge, job `publish`
+đẩy 3 image lên GHCR sau 3 lần chạy (hai lần đầu registry báo `denied`, chưa rõ nguyên nhân).
+
+Chưa làm: vào trang Packages của repo xem 3 image là riêng tư hay công khai, rồi thử
+`scripts/deploy.sh <git-sha>` kéo image thật về. Nếu package riêng tư thì phải
+`docker login ghcr.io` bằng token có quyền `read:packages` trước.
