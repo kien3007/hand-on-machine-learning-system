@@ -1,0 +1,72 @@
+# Deployment: nói với Kubernetes "luôn giữ 2 bản sao (pod) của API đang chạy".
+# Pod chết thì nó tạo pod mới; đổi image thì nó thay từng pod một.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 2
+  # Deployment quản lý những pod có nhãn này (phải khớp với template bên dưới)
+  selector:
+    matchLabels:
+      app: api
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1        # được tạo dư 1 pod trong lúc cập nhật
+      maxUnavailable: 0  # không tắt pod cũ khi pod mới chưa sẵn sàng
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000  # user "app" đã tạo trong Dockerfile
+      containers:
+        - name: api
+          image: ride-demand-api:local
+          # Image được nạp thẳng vào cluster bằng "kind load", không tải từ internet
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: api-config
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: api-secret
+                  key: POSTGRES_PASSWORD
+
+          # Readiness: "pod này nhận request được chưa?" Chưa thì Service không gửi tới.
+          # Đánh đổi: mất database thì mọi pod đều "chưa sẵn sàng", người gọi không
+          # kết nối được thay vì nhận lỗi 503.
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8000
+            periodSeconds: 5
+            timeoutSeconds: 4  # /ready chờ database tối đa 3 giây
+          # Liveness: "tiến trình còn sống không?" Không thì khởi động lại container.
+          # Dùng /health (không đụng database): mất database mà khởi động lại API là vô ích.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+
+          resources:
+            requests:  # phần được giữ chỗ, dùng để chọn máy đặt pod
+              cpu: 100m
+              memory: 128Mi
+            limits:    # vượt mức RAM này thì container bị tắt
+              memory: 512Mi
+
+          lifecycle:
+            # Chờ vài giây trước khi tắt, để Service kịp ngừng gửi request tới pod này
+            preStop:
+              exec:
+                command: ["sleep", "5"]
