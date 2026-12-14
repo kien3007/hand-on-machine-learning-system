@@ -1,0 +1,19 @@
+# Mở API ra ngoài cluster tại http://localhost:18000, có chia tải giữa các pod.
+#
+# CẢNH BÁO: Docker Desktop mở cổng này trên mọi card mạng (0.0.0.0), không chỉ trên máy bạn.
+# Máy khác cùng Wi-Fi có thể gọi được, mà API không có xác thực. Chỉ bật khi cần, xong thì tắt:
+#   kubectl apply  -f k8s/service-loadbalancer.yaml
+#   kubectl delete -f k8s/service-loadbalancer.yaml
+#
+# Là Service thứ hai, không thay Service "api" dùng bên trong cluster.
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-public
+spec:
+  type: LoadBalancer
+  selector:
+    app: api
+  ports:
+    - port: 18000       # 8000 là API của Compose
+      targetPort: 8000

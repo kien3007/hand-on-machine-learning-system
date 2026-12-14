@@ -1,0 +1,38 @@
+apiVersion: 1
+
+contactPoints:
+  # Cảnh báo thường: webhook ghi vào log (docker compose logs webhook).
+  # Muốn nhận email hay Slack thì thêm contact point ở đây.
+  - orgId: 1
+    name: log
+    receivers:
+      - uid: log
+        type: webhook
+        settings:
+          url: http://webhook:8001/notify
+          httpMethod: POST
+          authorization_scheme: Bearer
+          authorization_credentials: $WEBHOOK_SECRET
+  - orgId: 1
+    name: retrain
+    receivers:
+      - uid: retrain
+        type: webhook
+        settings:
+          url: http://webhook:8001/retrain
+          httpMethod: POST
+          authorization_scheme: Bearer
+          authorization_credentials: $WEBHOOK_SECRET
+
+policies:
+  - orgId: 1
+    receiver: log
+    group_by: [alertname]
+    group_wait: 10s
+    group_interval: 1m
+    repeat_interval: 12h
+    routes:
+      # Chỉ cảnh báo có nhãn action=retrain mới gọi webhook train lại
+      - receiver: retrain
+        object_matchers:
+          - [action, "=", retrain]

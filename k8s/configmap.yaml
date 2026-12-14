@@ -1,0 +1,13 @@
+# ConfigMap: cấu hình KHÔNG bí mật, tương đương các biến thường trong file .env.
+# Mật khẩu không để ở đây mà ở Secret (tạo bằng lệnh, xem README.md).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-config
+data:
+  # Postgres vẫn chạy bằng Docker Compose, ngoài cluster.
+  # Trong pod, 127.0.0.1 là chính pod đó, nên phải dùng tên trỏ về máy thật.
+  POSTGRES_HOST: host.docker.internal
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: ride_demand
+  POSTGRES_USER: ride_demand

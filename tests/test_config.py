@@ -28,7 +28,7 @@ def test_reads_values_from_environment(monkeypatch):
 def test_encodes_special_characters_in_password(monkeypatch):
     monkeypatch.setenv("POSTGRES_PASSWORD", "p@ss/word")
 
-    assert "p%40ss%2Fword@localhost" in load_settings().database_url
+    assert "p%40ss%2Fword@127.0.0.1" in load_settings().database_url
 
 
 def test_password_is_hidden_when_printed(monkeypatch):

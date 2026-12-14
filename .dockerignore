@@ -1,0 +1,8 @@
+# Chỉ đưa vào image những gì Dockerfile cần
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src
+!dags
+**/__pycache__

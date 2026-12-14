@@ -1,0 +1,246 @@
+# File được sinh bởi scripts/build_alerts.py, đừng sửa tay.
+apiVersion: 1
+groups:
+- orgId: 1
+  name: service
+  folder: Ride demand
+  interval: 1m
+  rules:
+  - uid: api-down
+    title: API down
+    condition: B
+    for: 1m
+    noDataState: Alerting
+    execErrState: Error
+    labels:
+      action: none
+    annotations:
+      summary: Prometheus không scrape được API
+      runbook: docs/runbook.md#api-down
+    data:
+    - refId: A
+      datasourceUid: prometheus
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        refId: A
+        expr: up{job="api"}
+        instant: true
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: lt
+            params:
+            - 1
+  - uid: api-latency
+    title: API latency cao
+    condition: B
+    for: 5m
+    noDataState: OK
+    execErrState: Error
+    labels:
+      action: none
+    annotations:
+      summary: p95 latency trên 500 ms
+      runbook: docs/runbook.md#api-latency
+    data:
+    - refId: A
+      datasourceUid: prometheus
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        refId: A
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{route!~"/health|/metrics|unmatched"}[5m])))
+        instant: true
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.5
+  - uid: api-errors
+    title: API tỉ lệ lỗi cao
+    condition: B
+    for: 5m
+    noDataState: OK
+    execErrState: Error
+    labels:
+      action: none
+    annotations:
+      summary: Hơn 5% request bị lỗi 5xx
+      runbook: docs/runbook.md#api-errors
+    data:
+    - refId: A
+      datasourceUid: prometheus
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        refId: A
+        expr: sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m]))
+        instant: true
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.05
+- orgId: 1
+  name: data-and-model
+  folder: Ride demand
+  interval: 1m
+  rules:
+  - uid: pipeline-failed
+    title: Pipeline lỗi
+    condition: B
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    labels:
+      action: none
+    annotations:
+      summary: Có job lỗi, hoặc chạy quá 1 giờ chưa xong
+      runbook: docs/runbook.md#pipeline-failed
+    data:
+    - refId: A
+      datasourceUid: postgres
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        refId: A
+        rawQuery: true
+        rawSql: SELECT count(*) AS value FROM (SELECT DISTINCT ON (job) status, started_at FROM pipeline_runs
+          ORDER BY job, started_at DESC) AS latest WHERE status = 'failed' OR (status = 'running' AND
+          started_at < now() - interval '1 hour')
+        format: table
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0
+  - uid: forecast-stale
+    title: Thiếu dự báo mới
+    condition: B
+    for: 5m
+    noDataState: OK
+    execErrState: Error
+    labels:
+      action: none
+    annotations:
+      summary: Hơn 26 giờ chưa có dự báo mới
+      runbook: docs/runbook.md#forecast-stale
+    data:
+    - refId: A
+      datasourceUid: postgres
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        refId: A
+        rawQuery: true
+        rawSql: SELECT coalesce(extract(epoch FROM now() - max(created_at)) / 3600, 999)::float AS value
+          FROM predictions
+        format: table
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 26
+  - uid: feature-drift
+    title: Feature lệch so với lúc train
+    condition: B
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    labels:
+      action: none
+    annotations:
+      summary: Ngày dự báo mới nhất có feature với PSI trên 0.25
+      runbook: docs/runbook.md#feature-drift
+    data:
+    - refId: A
+      datasourceUid: postgres
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        refId: A
+        rawQuery: true
+        rawSql: SELECT coalesce(max(psi), 0)::float AS value FROM feature_stats WHERE day = (SELECT max(day)
+          FROM feature_stats)
+        format: table
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.25
+  - uid: model-degraded
+    title: Model kém hơn baseline
+    condition: B
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    labels:
+      action: retrain
+    annotations:
+      summary: 3 ngày gần nhất model đều thua baseline, sẽ trigger train lại
+      runbook: docs/runbook.md#model-degraded
+    data:
+    - refId: A
+      datasourceUid: postgres
+      relativeTimeRange:
+        from: 600
+        to: 0
+      model:
+        refId: A
+        rawQuery: true
+        rawSql: SELECT count(*) FILTER (WHERE model_wape > baseline_wape) AS value FROM (SELECT model_wape,
+          baseline_wape FROM daily_accuracy ORDER BY day DESC LIMIT 3) AS d
+        format: table
+    - refId: B
+      datasourceUid: __expr__
+      model:
+        refId: B
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 2

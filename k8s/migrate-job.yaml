@@ -1,0 +1,26 @@
+# Job: chạy một lần đến khi xong rồi dừng (khác Deployment là chạy mãi).
+# Ở đây dùng để tạo bảng và view trước khi đưa bản API mới lên.
+# Job đã chạy thì không sửa được: muốn chạy lại phải xóa rồi apply lại.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+spec:
+  backoffLimit: 3  # lỗi thì thử lại tối đa 3 lần
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: ride-demand-api:local
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "ride_demand.db"]
+          envFrom:
+            - configMapRef:
+                name: api-config
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: api-secret
+                  key: POSTGRES_PASSWORD
