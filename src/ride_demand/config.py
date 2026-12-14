@@ -16,8 +16,20 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     data_dir: Path = Path("data")
+    # File thô một tháng có khoảng 20 triệu dòng; ít hơn mức này là tải thiếu hoặc lỗi
+    min_raw_rows: int = 1_000_000
 
-    postgres_host: str = "localhost"
+    mlflow_tracking_uri: str = "http://127.0.0.1:5000"
+    model_name: str = "ride_demand"
+    # Số ngày cuối dùng để dừng sớm (valid) và để chấm điểm (test)
+    valid_days: int = 14
+    test_days: int = 14
+    # Ghi kèm mỗi lần train để biết model sinh ra từ code nào
+    git_sha: str = "unknown"
+
+    # 127.0.0.1 chứ không phải "localhost": trên Windows "localhost" thử IPv6 (::1) trước,
+    # trong khi Docker chỉ mở cổng trên IPv4, làm mỗi lần kết nối chậm thêm vài giây hoặc treo
+    postgres_host: str = "127.0.0.1"
     postgres_port: int = 5432
     postgres_db: str = "ride_demand"
     postgres_user: str = "ride_demand"
@@ -33,3 +45,15 @@ class Settings(BaseSettings):
             f"postgresql://{self.postgres_user}:{password}"
             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
         )
+
+
+class WebhookSettings(BaseSettings):
+    """Cấu hình riêng của webhook: nó không cần database, chỉ cần Airflow."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    airflow_url: str = "http://127.0.0.1:8080"
+    airflow_username: str = "admin"
+    airflow_password: SecretStr
+    webhook_secret: SecretStr
+    retrain_cooldown_hours: int = 24

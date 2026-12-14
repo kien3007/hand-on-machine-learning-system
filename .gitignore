@@ -1,10 +1,17 @@
 # Bí mật: chỉ commit .env.example
 .env
+.env.*
+!.env.example
 
-# Dữ liệu và model (lớn, tạo lại được)
-data/
-mlruns/
-mlartifacts/
+# Trạng thái deploy và bản backup trên máy
+.deploy/
+backups/
+
+# Dữ liệu và model (lớn, tạo lại được). Dấu / ở đầu: chỉ thư mục ở gốc repo,
+# nếu không thì package src/ride_demand/data/ cũng bị bỏ qua
+/data/
+/mlruns/
+/mlartifacts/
 
 # Python
 .venv/
