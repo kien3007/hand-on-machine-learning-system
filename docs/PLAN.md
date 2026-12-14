@@ -42,8 +42,11 @@ Trọng tâm: **serving, deployment, monitoring**. Phần dữ liệu và model 
 
 - Giai đoạn 1 đã chạy thật trên máy bằng Docker ngày 2026-12-07, theo [verify.md](verify.md).
 - `[x]`: xong và đã kiểm tra. `[ ]`: chưa làm hoặc chưa kiểm tra được (có ghi chú).
-- Chưa kiểm tra: mọi thứ trên GitHub (CI mới, đẩy image lên GHCR), kéo image khi deploy, link
-  công khai qua Cloudflare, khôi phục file model thật từ backup.
+- Trên GitHub (ngày 2026-12-14, PR #2): `check`, `integration`, `dags` xanh ngay lần đầu. Job
+  `publish` đẩy được 3 image lên GHCR nhưng phải chạy lại 3 lần: hai lần đầu registry báo
+  `denied`, chưa rõ nguyên nhân.
+- Chưa kiểm tra: kéo image từ GHCR khi deploy (chưa biết package đang riêng tư hay công khai),
+  link công khai qua Cloudflare, khôi phục file model thật từ backup.
 - Theo dõi feature được thêm ngày 2026-12-08, chạy thật trên máy và trong DAG (`airflow dags test`).
 - Cảnh báo đã thấy nổ thật: `api-down`, `model-degraded`, `feature-drift`, `pipeline-failed`. Còn
   lại (`api-latency`, `api-errors`, `forecast-stale`) mới xác nhận là Grafana đánh giá được.
@@ -153,7 +156,7 @@ Cột "Đề xuất" là mặc định, sửa nếu bạn muốn khác.
 - [x] Retry, timeout, giới hạn một lần chạy đồng thời
 - [x] Báo khi task lỗi: bảng `pipeline_runs` và alert `pipeline-failed` thay cho callback
 - [x] Backfill được nhiều ngày giả lập
-- [ ] Test DAG import không lỗi trong CI _(đã chạy trên máy, chưa chạy trên GitHub)_
+- [x] Test DAG import không lỗi trong CI
 
 **Xong khi:** backfill 14 ngày chạy trọn, cố tình làm hỏng dữ liệu thì DAG dừng đúng chỗ.
 
@@ -185,9 +188,9 @@ Bốn lớp cần theo dõi:
 
 ### M7. CI/CD, deploy và rollback (trọng tâm)
 
-- [ ] CI cho pull request: lint, unit test, test DAG, build image _(đã viết, chưa chạy trên GitHub)_
-- [ ] Integration test trong CI: dựng Compose tối thiểu rồi gọi API _(test đã qua trên máy, chưa chạy trên GitHub)_
-- [ ] Merge vào `main` thì push image lên GHCR, tag bằng git SHA _(đã viết, chưa chạy trên GitHub)_
+- [x] CI cho pull request: lint, unit test, test DAG, build image
+- [x] Integration test trong CI: dựng Compose tối thiểu rồi gọi API
+- [x] Merge vào `main` thì push image lên GHCR, tag bằng git SHA _(lần đầu phải chạy lại 3 lần vì `denied`)_
 - [x] Prod chạy từ image đã build: dùng chung `docker-compose.yml`, tách bằng project `ride-demand-prod` và `.env.prod` (không cần file prod riêng)
 - [x] Tách môi trường "prod" khỏi "dev" (không bật cả hai cùng lúc vì thiếu RAM)
 - [x] Chọn cách deploy: kéo image về bằng `scripts/deploy.sh`, không cài self-hosted runner vì repo public
